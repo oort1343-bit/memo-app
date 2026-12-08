@@ -8,7 +8,7 @@ const fs = require("fs");
 const DEV_URL = "http://localhost:5173";
 const CAPTURE_KEY = "Ctrl+Shift+Q"; // 📷 캡쳐 단축키 (바꾸고 싶으면 여기만 고치면 돼요)
 
-let mainWin = null;   // 메모장 메인 창
+let mainWin = null;   // Oort 메인 창
 let capWin = null;    // 캡쳐할 때 화면 전체를 덮는 창
 let screenShot = null; // 방금 찍은 화면 (그림 데이터)
 let restoreMain = false; // 캡쳐 버튼으로 시작했으면 끝나고 메모장을 다시 보여주기
@@ -22,17 +22,42 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "capture", privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
-// 메모장 메인 창
+// Oort 메인 창
 function createMainWindow() {
   mainWin = new BrowserWindow({
     width: 1100,
     height: 750,
-    title: "내 메모장",
-    autoHideMenuBar: true,
+    minWidth: 760,
+    minHeight: 520,
+    title: "Oort",
+    frame: false,       // 윈도우 기본 창 틀 없애기 (윗줄은 src/App.jsx 에서 직접 그려요)
+    transparent: true,  // 둥근 모서리 바깥이 안 보이게
     webPreferences: { preload: path.join(__dirname, "preload.cjs") },
   });
   mainWin.loadURL(DEV_URL);
+  mainWin.on("closed", () => {
+    mainWin = null;
+    normalBounds = null;
+  });
 }
+
+// 창 윗줄의 빨강/노랑/초록 버튼
+let normalBounds = null; // 최대화하기 전의 창 위치와 크기 (최대화 상태가 아니면 null)
+ipcMain.on("win-control", (_event, action) => {
+  if (!mainWin || mainWin.isDestroyed()) return;
+  if (action === "close") mainWin.close();
+  if (action === "minimize") mainWin.minimize();
+  if (action === "maximize") {
+    if (normalBounds) {
+      mainWin.setBounds(normalBounds); // 원래 크기로
+      normalBounds = null;
+    } else {
+      normalBounds = mainWin.getBounds();
+      mainWin.setBounds(screen.getDisplayMatching(normalBounds).workArea); // 화면 가득
+    }
+    mainWin.webContents.send("win-maximized", !!normalBounds);
+  }
+});
 
 // 포스트잇 창 (x, y를 주면 그 위치에, w, h를 주면 그 크기로)
 function openSticky(id, opts = {}) {

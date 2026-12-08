@@ -27,7 +27,7 @@ export default function Capture() {
     window.electronAPI.getCaptureImage().then(setShot);
   }, []);
 
-  // 키보드: Esc = 취소, Enter = 메모로 저장
+  // 키보드: Esc = 취소, Enter = 갤러리에 저장
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === "Escape") window.electronAPI.captureCancel();
@@ -110,7 +110,7 @@ export default function Capture() {
       {hasRect && !dragging && !busy && (
         <div style={{ ...s.bar, top: barTop, left: barLeft }} onMouseDown={(e) => e.stopPropagation()}>
           <button style={s.btn} onClick={() => finish("copy")}>📋 복사</button>
-          <button style={{ ...s.btn, ...s.main }} onClick={() => finish("memo")}>📝 메모로 저장</button>
+          <button style={{ ...s.btn, ...s.main }} onClick={() => finish("memo")}>🖼 갤러리에 저장</button>
           <button style={s.btn} onClick={() => finish("pin")}>📌 화면에 붙이기</button>
           <button style={s.btn} onClick={() => window.electronAPI.captureCancel()}>✕</button>
         </div>

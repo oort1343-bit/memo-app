@@ -15,3 +15,6 @@ export async function copyImage(dataUrl) {
     return false;
   }
 }
+
+// 캡쳐 그림 주소 (electron/main.cjs 에서 등록한 capture:// 주소)
+export const capUrl = (file) => `capture://img/${file}`;

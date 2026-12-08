@@ -1,6 +1,14 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("electronAPI", {
+  // 창 버튼 (닫기 "close", 최소화 "minimize", 최대화 "maximize")
+  winControl: (action) => ipcRenderer.send("win-control", action),
+  onMaximized: (callback) => {
+    const handler = (_event, maxed) => callback(maxed);
+    ipcRenderer.on("win-maximized", handler);
+    return () => ipcRenderer.removeListener("win-maximized", handler);
+  },
+
   // 포스트잇
   openSticky: (id, opts) => ipcRenderer.send("open-sticky", id, opts),
   dragOut: (id) => ipcRenderer.send("drag-out", id),
