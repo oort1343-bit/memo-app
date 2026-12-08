@@ -1,11 +1,16 @@
 import { useState, useEffect, useRef } from "react";
+import { copyImage } from "./copyImage.js";
 
 // 메모 종류 3가지
 const TYPES = {
   note: { icon: "📝", label: "메모" },
   check: { icon: "✅", label: "체크리스트" },
   code: { icon: "💻", label: "코드" },
+  image: { icon: "📷", label: "캡쳐" },
 };
+
+// 캡쳐 그림 주소 (electron/main.cjs 에서 등록한 capture:// 주소)
+const capUrl = (file) => `capture://img/${file}`;
 
 // 브라우저에 저장된 메모 불러오기
 function loadMemos() {
@@ -21,6 +26,7 @@ function loadMemos() {
 // 왼쪽 목록에 보일 제목
 function getTitle(m) {
   if (m.type === "check") return m.title || "새 체크리스트";
+  if (m.type === "image") return m.text.split("\n")[0] || "캡쳐 이미지";
   return m.text.split("\n")[0] || (m.type === "code" ? "새 코드" : "새 메모");
 }
 
@@ -29,6 +35,8 @@ export default function App() {
   const [selectedId, setSelectedId] = useState(memos[0]?.id ?? null);
   const [search, setSearch] = useState("");
   const selected = memos.find((m) => m.id === selectedId);
+  const memosRef = useRef(memos); // 캡쳐 알림을 받을 때 쓸 "지금 메모 목록"
+  memosRef.current = memos;
 
   // 메모가 바뀔 때마다 자동 저장
   useEffect(() => {
@@ -42,6 +50,24 @@ export default function App() {
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  // 📷 캡쳐가 저장되면 캡쳐 메모 만들기
+  useEffect(() => {
+    if (!window.electronAPI?.onCaptureSaved) return;
+    return window.electronAPI.onCaptureSaved((cap) => {
+      const m = { id: Date.now(), type: "image", title: "", text: "", items: [], file: cap.file, updatedAt: Date.now() };
+      const next = [m, ...memosRef.current];
+      // 포스트잇 창이 바로 읽을 수 있게 먼저 저장
+      localStorage.setItem("memos", JSON.stringify(next));
+      setMemos(next);
+      if (cap.action === "pin") {
+        window.electronAPI.openSticky(m.id, cap); // 찍은 자리에 그대로 붙이기
+      } else {
+        setSelectedId(m.id);
+        setSearch("");
+      }
+    });
   }, []);
 
   // 새 메모 만들기 (종류를 받아서)
@@ -64,6 +90,7 @@ export default function App() {
   // 메모 지우기
   function deleteMemo() {
     if (!confirm("이 메모를 지울까요?")) return;
+    if (selected?.file) window.electronAPI?.deleteCapture(selected.file); // 그림 파일도 지우기
     const rest = memos.filter((m) => m.id !== selectedId);
     setMemos(rest);
     setSelectedId(rest[0]?.id ?? null);
@@ -82,13 +109,24 @@ export default function App() {
       {/* 왼쪽: 목록 */}
       <aside style={styles.sidebar}>
         <div style={styles.newRow}>
-          {Object.entries(TYPES).map(([type, t]) => (
+          {Object.entries(TYPES).filter(([type]) => type !== "image").map(([type, t]) => (
             <button key={type} style={styles.newBtn} onClick={() => addMemo(type)}>
               {t.icon}
               <br />
               {t.label}
             </button>
           ))}
+          {window.electronAPI && (
+            <button
+              style={{ ...styles.newBtn, background: "#0ea5e9" }}
+              onClick={() => window.electronAPI.startCapture()}
+              title="어디서든 Ctrl+Shift+Q 로도 캡쳐할 수 있어요"
+            >
+              📷
+              <br />
+              캡쳐
+            </button>
+          )}
         </div>
 
         <input
@@ -164,6 +202,9 @@ title="창 밖으로 끌어내면 포스트잇이 돼요"
             )}
             {selected.type === "code" && (
               <CodeEditor key={selected.id} memo={selected} onChange={updateSelected} />
+            )}
+            {selected.type === "image" && (
+              <ImageEditor key={selected.id} memo={selected} onChange={updateSelected} />
             )}
           </>
         ) : (
@@ -315,6 +356,38 @@ function CodeEditor({ memo, onChange }) {
   );
 }
 
+// 📷 캡쳐 메모 화면
+function ImageEditor({ memo, onChange }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    const dataUrl = await window.electronAPI?.readCapture(memo.file);
+    if (!dataUrl || !(await copyImage(dataUrl))) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
+  return (
+    <div style={styles.codeWrap}>
+      <div style={styles.codeToolbar}>
+        <span>{new Date(memo.id).toLocaleString("ko-KR")} 캡쳐</span>
+        <button style={styles.copyBtn} onClick={copy}>
+          {copied ? "복사됨! ✓" : "📋 이미지 복사"}
+        </button>
+      </div>
+      <div style={styles.imgBox}>
+        <img src={capUrl(memo.file)} style={styles.img} alt="캡쳐" />
+      </div>
+      <textarea
+        style={styles.imgNote}
+        value={memo.text}
+        onChange={(e) => onChange({ text: e.target.value })}
+        placeholder="이 캡쳐에 대한 메모 (첫 줄이 제목이 돼요)"
+      />
+    </div>
+  );
+}
+
 // 디자인 (색깔, 크기, 여백)
 const mono = "Consolas, 'Courier New', monospace";
 
@@ -351,5 +424,8 @@ const styles = {
   copyBtn: { padding: "6px 12px", border: "1px solid #ddd", borderRadius: 8, background: "#fff", color: "#222", cursor: "pointer" },
   codeBox: { flex: 1, display: "flex", background: "#1e1e1e", borderRadius: 10, overflow: "hidden", minHeight: 0 },
   gutter: { padding: "16px 10px 16px 14px", minWidth: 32, background: "#252526", color: "#6e7681", textAlign: "right", fontFamily: mono, fontSize: 14, lineHeight: "22px", overflow: "hidden", userSelect: "none" },
+  imgBox: { flex: 1, minHeight: 0, overflow: "auto", background: "#f0f0f0", borderRadius: 10, padding: 12, textAlign: "center" },
+  img: { maxWidth: "100%", boxShadow: "0 2px 8px rgba(0,0,0,0.15)" },
+  imgNote: { height: 110, marginTop: 12, padding: 12, border: "1px solid #ddd", borderRadius: 10, outline: "none", resize: "none", background: "#fff", color: "#222", fontSize: 15, lineHeight: 1.6, fontFamily: "inherit" },
   codeArea: { flex: 1, padding: 16, border: "none", outline: "none", resize: "none", background: "transparent", color: "#d4d4d4", fontFamily: mono, fontSize: 14, lineHeight: "22px", whiteSpace: "pre", overflow: "auto", tabSize: 2 },
 };

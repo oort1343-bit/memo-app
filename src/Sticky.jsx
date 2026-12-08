@@ -58,7 +58,7 @@ export default function Sticky({ id }) {
   const memo = memos.find((m) => String(m.id) === id);
 
   // 처음 띄우는 포스트잇이면 꾸미기 창을 열어두기
-  const [showPanel, setShowPanel] = useState(!memo?.color);
+  const [showPanel, setShowPanel] = useState(!memo?.color && memo?.type !== "image");
   const [tab, setTab] = useState(themeOf(memo?.color || "yellow"));
 
   // 창 배경을 투명하게 (둥근 모서리 바깥이 안 보이게)
@@ -86,7 +86,7 @@ export default function Sticky({ id }) {
   }
 
   // 지금 모양과 색
-  const colorKey = memo?.color || "yellow";
+  const colorKey = memo?.color || (memo?.type === "image" ? "charcoal" : "yellow");
   const c = COLORS[colorKey] || COLORS.yellow;
   const shape = memo?.shape || "square";
   const wrapStyle = {
@@ -115,7 +115,7 @@ export default function Sticky({ id }) {
   const title =
     memo.type === "check"
       ? memo.title || "체크리스트"
-      : (memo.text || "").split("\n")[0] || "메모";
+      : (memo.text || "").split("\n")[0] || (memo.type === "image" ? "캡쳐" : "메모");
 
   return (
     <div style={wrapStyle}>
@@ -180,7 +180,9 @@ export default function Sticky({ id }) {
       )}
 
       {/* 내용 */}
-      {memo.type === "check" ? (
+      {memo.type === "image" ? (
+        <img src={`capture://img/${memo.file}`} style={s.img} draggable={false} alt="캡쳐" />
+      ) : memo.type === "check" ? (
         <div style={s.list}>
           {items.length === 0 && <p style={{ opacity: 0.6 }}>할 일이 없어요</p>}
           {items.map((it) => (
@@ -225,6 +227,7 @@ const s = {
   segOn: { background: "#333", color: "#fff", borderColor: "#333" },
   dot: { width: 22, height: 22, borderRadius: "50%", border: "1px solid rgba(0,0,0,0.15)", cursor: "pointer", outlineOffset: 2, padding: 0 },
   text: { flex: 1, border: "none", outline: "none", resize: "none", background: "transparent", padding: 14, fontSize: 15, lineHeight: 1.6, color: "inherit" },
+  img: { flex: 1, minHeight: 0, width: "100%", objectFit: "contain", display: "block" },
   list: { flex: 1, overflowY: "auto", padding: 14 },
   item: { display: "flex", alignItems: "center", gap: 8, padding: "4px 0", fontSize: 15, cursor: "pointer" },
 };
